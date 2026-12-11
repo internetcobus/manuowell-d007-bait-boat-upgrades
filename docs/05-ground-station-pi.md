@@ -16,6 +16,7 @@ Status 2026-12-11: working on the bench and in use from the phone. Boat link ver
 | OS | Raspberry Pi OS Lite 64-bit (Debian 13), hostname `baitboat` |
 | Login | user `cobus`; SSH key `~/.ssh/id_ed25519_pi3` on the Ubuntu VM |
 | Ethernet | DHCP from the home router (192.168.0.103 on 2026-12-11), `baitboat.local` |
+| Home WiFi | With the cable out the Pi is still reachable at home through its `DataSky` client address (192.168.0.116 on 2026-12-11) |
 | Hotspot | SSID `BaitBoat`, WPA2, Pi is `10.42.0.1` (NetworkManager connection `hotspot` on `uap0`, shared mode; channel follows the phone hotspot) |
 | WiFi country | ZA |
 
@@ -52,6 +53,7 @@ Source in [`ground-station/`](../ground-station/): `gs_battery.py`, `page.html`,
 
 - **Status page:** `http://10.42.0.1` on the hotspot (or the Pi's Ethernet address). Shows battery %, voltage, current, power, whether the boat's heartbeat is arriving, and the last warning. JSON at `/api/status`.
 - **Warnings in QGroundControl:** a MAVLink `STATUSTEXT` at 20 % (warning, repeated every 5 min) and 10 % (critical, every 2 min), averaged over 30 s, not sent while charging. Sent as system 1, component 191 through a local router endpoint (UDP 127.0.0.1:14600).
+- **Second battery in QGroundControl:** the HAT is also reported once a second as `BATTERY_STATUS` id 1, so QGroundControl lists it as the boat's second battery beside the boat's own pack (id 0). Confirmed on the phone 2026-12-11. The percentage reads high while the HAT is charging, because it is worked out from voltage.
 - **Not over the air:** the router's radio endpoint has `BlockSrcCompOut = 191`, so the Pi's own heartbeat and warnings stay on the ground side.
 - **Test button** on the page sends "Ground station battery test message".
 

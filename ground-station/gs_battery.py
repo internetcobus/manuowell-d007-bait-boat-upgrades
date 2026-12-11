@@ -3,9 +3,11 @@
 
 - Reads the UPS HAT's INA219 (I2C 0x42) for voltage and current.
 - Serves a status page on port 80 (and JSON at /api/status).
-- Sends a low-battery STATUSTEXT to the ground stations through mavlink-router
-  (as system 1, component 191; the router blocks that component on the radio,
-  so nothing goes over the air).
+- Reports the HAT to the ground stations as the boat's second battery
+  (BATTERY_STATUS id 1; QGroundControl shows it as "Battery 2") and sends a
+  low-battery STATUSTEXT. Both go through mavlink-router as system 1,
+  component 191; the router blocks that component on the radio, so nothing
+  goes over the air.
 
 Standard library only.
 """
@@ -19,6 +21,7 @@ WARN_PCT, CRIT_PCT = 20, 10
 WARN_REPEAT_S, CRIT_REPEAT_S = 300, 120
 ROUTER = ("127.0.0.1", 14600)
 SYSID, COMPID = 1, 191      # MAV_COMP_ID_ONBOARD_COMPUTER
+BATTERY_ID = 1              # shown as "Battery 2" in QGroundControl
 BOAT_TIMEOUT_S = 5
 
 state = {"volts": None, "amps": None, "pct": None, "error": None,
@@ -74,6 +77,15 @@ def mav_pack(msgid, payload, crc_extra):
 def heartbeat():
     # custom_mode, type 18 (onboard controller), autopilot 8 (invalid), base_mode, status 4 (active), version 3
     return mav_pack(0, struct.pack("<IBBBBB", 0, 18, 8, 0, 4, 3), 50)
+
+
+def battery_status(volts, amps, pct):
+    # battery id 1 = the boat's "second battery" in the ground station (0 is the boat's own pack)
+    cells = [min(65534, int(round(volts * 1000)))] + [0xFFFF] * 9      # whole pack in cell 0, mV
+    current_ca = max(0, int(round(-amps * 100)))                        # cA, positive = discharging
+    payload = struct.pack("<iih10HhBBBb", -1, -1, 32767, *cells, current_ca,
+                          BATTERY_ID, 0, 3, int(round(pct)))             # function unknown, type Li-ion
+    return mav_pack(147, payload, 154)
 
 
 def statustext(severity, text):
@@ -132,6 +144,7 @@ def monitor():
             pct = max(0.0, min(100.0, (vavg - V_EMPTY) / (V_FULL - V_EMPTY) * 100))
             with lock:
                 state.update(volts=v, amps=a, pct=pct, error=None)
+            send(battery_status(vavg, a, pct))
             charging = a > 0.05
             new = 0 if charging else 2 if pct <= CRIT_PCT else 1 if pct <= WARN_PCT else 0
             if new == 0 and level and pct < WARN_PCT + 3 and not charging:
