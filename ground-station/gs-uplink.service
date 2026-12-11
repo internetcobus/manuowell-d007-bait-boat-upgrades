@@ -1,0 +1,12 @@
+[Unit]
+Description=Bait boat ground station: join the phone hotspot for internet
+After=NetworkManager.service uap0.service
+Wants=NetworkManager.service
+
+[Service]
+ExecStart=/bin/bash /opt/gs-battery/gs-uplink.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

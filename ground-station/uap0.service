@@ -1,0 +1,13 @@
+[Unit]
+Description=Create uap0 (hotspot interface) beside wlan0 (client interface)
+After=sys-subsystem-net-devices-wlan0.device
+BindsTo=sys-subsystem-net-devices-wlan0.device
+Before=NetworkManager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c '/usr/sbin/iw dev uap0 info >/dev/null 2>&1 || /usr/sbin/iw dev wlan0 interface add uap0 type __ap'
+
+[Install]
+WantedBy=multi-user.target

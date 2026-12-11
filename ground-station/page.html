@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bait boat ground station</title>
+<style>
+  :root { --bg:#f3f5f7; --card:#fff; --ink:#15202b; --muted:#5d6b78; --line:#dde3e9;
+          --ok:#1f8a4c; --warn:#b76e00; --bad:#c0392b; --track:#e6ebf0; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f151b; --card:#18212a; --ink:#e8eef3; --muted:#93a1ae; --line:#27333f;
+            --ok:#4cc38a; --warn:#f0a93b; --bad:#f2766b; --track:#26323d; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--ink);
+         font:16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:460px; margin:0 auto; display:grid; gap:12px; }
+  h1 { font-size:1.05rem; margin:4px 0; font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .label { color:var(--muted); font-size:.85rem; }
+  .big { font-size:3.4rem; font-weight:700; line-height:1.05; font-variant-numeric:tabular-nums; }
+  .bar { height:14px; background:var(--track); border-radius:7px; overflow:hidden; margin:12px 0 10px; }
+  .bar > div { height:100%; width:0; background:var(--ok); border-radius:7px; transition:width .4s; }
+  .row { display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-top:1px solid var(--line); }
+  .row:first-of-type { border-top:0; }
+  .val { font-variant-numeric:tabular-nums; font-weight:600; text-align:right; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:currentColor; margin-right:6px; }
+  button { width:100%; padding:12px; font:inherit; font-weight:600; color:var(--ink); background:transparent;
+           border:1px solid var(--line); border-radius:10px; }
+  button:active { background:var(--track); }
+  #stale { display:none; color:var(--bad); font-size:.9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bait boat ground station</h1>
+
+  <section class="card">
+    <div class="label">Ground station battery</div>
+    <div class="big" id="pct">--</div>
+    <div class="bar"><div id="fill"></div></div>
+    <div class="row"><span class="label">State</span><span class="val" id="chg">--</span></div>
+    <div class="row"><span class="label">Voltage</span><span class="val" id="volts">--</span></div>
+    <div class="row"><span class="label">Current</span><span class="val" id="amps">--</span></div>
+    <div class="row"><span class="label">Power</span><span class="val" id="watts">--</span></div>
+  </section>
+
+  <section class="card">
+    <div class="row"><span class="label">Boat radio link</span><span class="val" id="boat">--</span></div>
+    <div class="row"><span class="label">Last heartbeat</span><span class="val" id="age">--</span></div>
+    <div class="row"><span class="label">Last battery warning</span><span class="val" id="lastwarn">none</span></div>
+    <div class="row"><span class="label">Running for</span><span class="val" id="up">--</span></div>
+  </section>
+
+  <button id="test">Send a test message to QGroundControl</button>
+  <div id="stale">No answer from the ground station. Check the WiFi connection.</div>
+  <div class="label" id="note"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+function dur(s) {
+  if (s < 60) return s + " s";
+  if (s < 3600) return Math.floor(s / 60) + " min";
+  return Math.floor(s / 3600) + " h " + Math.floor(s % 3600 / 60) + " min";
+}
+function show(d) {
+  $("stale").style.display = "none";
+  if (d.error || d.percent === null) {
+    $("pct").textContent = "--"; $("pct").className = "big bad";
+    $("chg").textContent = d.error || "no reading yet";
+  } else {
+    const cls = d.charging ? "ok" : d.percent <= d.critical_percent ? "bad" : d.percent <= d.warn_percent ? "warn" : "ok";
+    $("pct").textContent = d.percent + " %"; $("pct").className = "big " + cls;
+    $("fill").style.width = d.percent + "%"; $("fill").style.background = "var(--" + cls + ")";
+    $("chg").textContent = d.charging ? "Charging" : "On battery";
+    $("volts").textContent = d.volts.toFixed(2) + " V";
+    $("amps").textContent = Math.abs(d.amps).toFixed(2) + " A " + (d.amps > 0.05 ? "in" : "out");
+    $("watts").textContent = d.watts.toFixed(1) + " W";
+  }
+  $("boat").innerHTML = d.boat_connected ? '<span class="ok"><span class="dot"></span>Connected</span>'
+                                         : '<span class="bad"><span class="dot"></span>No signal</span>';
+  $("age").textContent = d.boat_heartbeat_age_s === null ? "never" : d.boat_heartbeat_age_s.toFixed(1) + " s ago";
+  $("lastwarn").textContent = d.last_warning ? d.last_warning.text + " (" + dur(d.last_warning.seconds_ago) + " ago)" : "none";
+  $("up").textContent = dur(d.uptime_s);
+  $("note").textContent = "Warnings go to QGroundControl at " + d.warn_percent + " % and " + d.critical_percent + " %. The percentage is estimated from voltage.";
+}
+async function poll() {
+  try { const r = await fetch("/api/status", {cache: "no-store"}); show(await r.json()); }
+  catch (e) { $("stale").style.display = "block"; }
+}
+$("test").onclick = async () => {
+  const b = $("test"); b.disabled = true;
+  try { await fetch("/api/test", {method: "POST"}); b.textContent = "Test message sent"; }
+  catch (e) { b.textContent = "Could not send"; }
+  setTimeout(() => { b.textContent = "Send a test message to QGroundControl"; b.disabled = false; }, 2500);
+};
+poll(); setInterval(poll, 2000);
+</script>
+</body>
+</html>
