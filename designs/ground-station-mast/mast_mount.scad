@@ -12,7 +12,9 @@
 //   * The radio goes at the very TOP, standing upright above the end of the
 //     pole: antenna up (metal beside a whip antenna spoils it), USB plug down.
 //     It runs hot (69 to 76 C on the bench), so its cradle is open at the
-//     front with a window behind, under a small roof. See measure/radio_cobus.jpg.
+//     front with a window behind, under a solid roof. The antenna jack is in
+//     one corner of the end face; the antenna passes up through a hole in
+//     the roof, and a hook-and-loop strap holds the radio. See measure/radio_*_cobus.jpg.
 //   * A roof over the Pi box keeps sun and rain off. Heat is the bigger risk:
 //     the Pi reached its soft temperature limit on the bench, so the roof
 //     stands clear of the box with an open air gap, and nothing is sealed.
@@ -73,18 +75,28 @@ roof_lip_t  = 2.0;
 
 // ---- radio (YRRC 433 MHz 1000 mW SiK, see measure/radio_cobus.jpg) -----------
 radio_w     = 25;    // VERIFY: Cobus, 2026-12-11
-radio_l     = 42;    // VERIFY: Cobus, 2026-12-11 (body only; antenna jack at one end, USB at the other)
+radio_l     = 47;    // Cobus, 2026-12-12, measured against the first print (his first figure was 42)
+radio_top_gap = 2;   // gap between the top of the radio body and the underside of its roof (small, so the
+                     // antenna's knurled nut stands above the roof where fingers can turn it)
 radio_t     = 11.5;  // VERIFY: Cobus, 2026-12-11
 radio_clear = 0.4;   // each side
 plug_room   = 55;    // VERIFY: room under the radio for the USB plug and the cable's bend
 spine_t     = 4.0;   // back plate the radio lies against
 wall_t      = 2.5;   // side walls of the channel
-wall_d      = 8;     // side wall depth: the radio stands 3.5 mm proud, so the cable ties press it home
+wall_d      = 10;    // side wall depth: the radio stands 1.75 mm proud, so the cable ties press it home
 ledge_d     = 2.0;   // VERIFY: ledge under the radio's back edge; must clear the USB plug's moulding
-ant_slot_w  = 16;    // VERIFY: slot in the roof for the antenna connector (about 12 mm at the hinge)
-top_roof_hx = 40;    // half width of the radio's roof
-top_roof_y  = 50;    // how far the roof reaches forward from the split plane
-tie_w       = 4.5;   // grooves for two cable ties round the radio and spine
+ant_d       = 13;    // Cobus, 2026-12-12: antenna body diameter
+ant_hole_d  = 14.5;  // hole in the solid roof. The radio goes in with its antenna ON: antenna up through the
+                     // hole from below, radio lifted past the ledge, then pushed back onto it
+ant_hole_fwd = 3;    // the hole is stretched this far to the front, so the radio can pass in front of the ledge
+ant_from_side = 6.5; // antenna axis from the radio's side edge: the antenna is flush with that edge
+                     // (measure/radio_top_view_cobus.jpg: on the LEFT with the label up and the antenna away)
+ant_from_back = 6.5; // antenna axis from the radio's back face: the antenna is flush with the back
+                     // (measure/radio_side_view_cobus.jpg), so it stands 1.5 mm proud of the label face
+top_roof_hx = 42;    // half width of the radio's roof
+top_roof_y  = 62;    // how far the roof reaches forward from the split plane (about 45 mm past the radio)
+top_lip     = 6;     // drip lips down the sides and front of the radio's roof
+velcro_w    = 22;    // one groove for a 20 mm hook-and-loop strap round the radio and spine
 
 $fn = 96;
 eps = 0.01;
@@ -197,10 +209,11 @@ module pi_roof() {
 
 // ---- radio top (drawn as used: clamp at the very top of the pole) -------------------
 radio_z0 = clamp_h + plug_room;                  // underside of the radio
-roof_z   = radio_z0 + radio_l + 2;               // underside of the radio's roof
+roof_z   = radio_z0 + radio_l + radio_top_gap;   // underside of the radio's roof
 chan_hx  = radio_w / 2 + radio_clear;            // inside half width of the channel
 spine_y1 = y_split + spine_t;                    // face the radio lies against
-ant_y    = spine_y1 + 0.25 + radio_t / 2;        // antenna axis
+ant_y    = spine_y1 + 0.25 + ant_from_back;      // antenna axis; the radio's BACK lies on the spine, label to the front
+ant_x    = radio_w / 2 - ant_from_side;          // +X = left for someone facing the label
 
 assert(chan_hx + wall_t <= bolt_x - nut_af / 2, "channel wall covers a nut slot");
 
@@ -216,21 +229,26 @@ module radio_top() {
                 cube([wall_t, spine_t + wall_d, roof_z - clamp_h + eps]);
             // ledge the radio stands on (back edge only, so the USB plug passes in front of it)
             translate([-chan_hx - eps, spine_y1 - eps, radio_z0 - 3]) cube([2 * chan_hx + 2 * eps, ledge_d + eps, 3]);
-            // roof
+            // roof, solid, with drip lips: plain strips down the sides, a 45 degree wedge at the front
+            // (the part prints on its back, where a square front lip would hang in the air)
             translate([-top_roof_hx, y_split, roof_z]) cube([2 * top_roof_hx, top_roof_y - y_split, roof_t]);
+            for (sx = [-1, 1]) translate([sx > 0 ? top_roof_hx - roof_lip_t : -top_roof_hx, y_split, roof_z - top_lip])
+                cube([roof_lip_t, top_roof_y - y_split, top_lip + eps]);
+            hull() {
+                translate([-top_roof_hx, top_roof_y - eps, roof_z - top_lip]) cube([2 * top_roof_hx, eps, top_lip + roof_t]);
+                translate([-top_roof_hx, top_roof_y - top_lip, roof_z]) cube([2 * top_roof_hx, eps, roof_t]);
+            }
         }
         bore(clamp_h);
-        // antenna slot in the roof, open to the front so the radio goes in with its antenna on
-        translate([0, ant_y, roof_z - eps]) {
-            cylinder(d = ant_slot_w, h = roof_t + 2 * eps);
-            translate([-ant_slot_w / 2, 0, 0]) cube([ant_slot_w, top_roof_y, roof_t + 2 * eps]);
-        }
+        // antenna hole in the solid roof, stretched a little to the front (see ant_hole_fwd)
+        hull() for (dy = [0, ant_hole_fwd])
+            translate([ant_x, ant_y + dy, roof_z - 2]) cylinder(d = ant_hole_d, h = roof_t + 2 + eps);
         // air window behind the radio
         translate([-radio_w * 0.3, y_split - eps, radio_z0 + 6]) cube([radio_w * 0.6, spine_t + 2 * eps, radio_l - 12]);
-        // cable tie grooves round the channel
-        for (z = [radio_z0 + 8, radio_z0 + radio_l - 8 - tie_w], sx = [-1, 1])
-            translate([sx > 0 ? chan_hx + wall_t - 1 : -(chan_hx + wall_t) - eps, y_split - eps, z])
-                cube([1 + eps, spine_t + wall_d + 2 * eps, tie_w]);
+        // groove for the hook-and-loop strap, at mid height of the radio
+        for (sx = [-1, 1])
+            translate([sx > 0 ? chan_hx + wall_t - 1 : -(chan_hx + wall_t) - eps, y_split - eps, radio_z0 + (radio_l - velcro_w) / 2])
+                cube([1 + eps, spine_t + wall_d + 2 * eps, velcro_w]);
     }
 }
 
@@ -254,7 +272,7 @@ if (part == "clamp_back") {
     color("orange") translate([0, 0, top_z]) radio_top();
     color("orange") translate([0, 0, top_z]) clamp_back();
     color("dimgray", 0.7) translate([-radio_w / 2, spine_y1 + 0.25, top_z + radio_z0]) cube([radio_w, radio_t, radio_l]);
-    color("black") translate([0, ant_y, top_z + radio_z0 + radio_l]) { cylinder(d = 10, h = 30); translate([0, 0, 30]) cylinder(d = 13, h = 170); }
+    color("black") translate([ant_x, ant_y, top_z + radio_z0 + radio_l]) { cylinder(d = 10, h = 12); translate([0, 0, 12]) cylinder(d = ant_d, h = 190); }
     color("black") translate([-6, spine_y1 + 2.5, top_z + radio_z0 - 32]) cube([11, 7, 32]);
     color("gold") pi_tray();
     color("gold") translate([0, 0, tray_t]) clamp_back();
